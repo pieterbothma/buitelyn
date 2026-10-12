@@ -5,34 +5,86 @@ Buitelyn-uitro. Gebou op 26 Augustus 2026 vir die Naspers/handelsoorlog/Dolly-ep
 
 ## Loop dit
 
-Werk in 'n leë gids per episode — die skripte kas hulle werk daar.
+Werk in 'n leë gids per episode — die skripte kas hulle werk daar. Die
+`buitelynshorts`-skill (`~/.claude/skills/buitelynshorts`) loop hierdie stappe met
+hul kontroles; hierdie README bly die kanon vir die HOEKOM.
 
 ```bash
 mkdir -p ~/werk/buitelyn-<datum> && cd $_
-export $(grep -E '^(GEMINI|OPENAI)_API_KEY=' "$HOME/die buitelyn/admin/.env.local" | xargs)
 P="$HOME/die buitelyn/videos/shorts-pyplyn"
+# Elke dop-oproep: die sleutel en die episode se konteks in die omgewing.
+export $(grep -E '^(GEMINI|OPENAI)_API_KEY=' "$HOME/die buitelyn/admin/.env.local" | xargs)
+set -a; . ./episode.env; set +a      # vanaf stap 2
 
-# 0. Laai die episode af
+# 0. Laai die episode af (members-only: --cookies-from-browser chrome; Drive: sien die geheue)
 yt-dlp -f "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b" --merge-output-format mp4 \
   -o "episode.%(ext)s" "<youtube-url>"
 
-# 1. Klank uit, mono 16k — dis wat die transkripsie en die woordtye lees
+# 1. Klank: audio.mp3 (16k mono) vir die transkripsie en woordtye, bron.m4a (oorspronklik) vir die peilings
 ffmpeg -v error -i episode.mp4 -vn -ac 1 -ar 16000 -q:a 4 audio.mp3 -y
+ffmpeg -v error -i episode.mp4 -vn -c:a copy bron.m4a -y
 
-# 2. Transkribeer (Gemini, gestuk)          -> transkripsie-sekondes.json
+# 2. episode.env — SHOW_KONTEKS, SHOW_BEHOU, SHOW_SPREKERS (formaat in gemini.mjs)
+
+# 3. Transkribeer (Gemini, gestuk)          -> transkripsie-sekondes.json
 node "$P/transkribeer.mjs"
 
-# 3. Skoot-kaart: waar is AP, oomblik vir oomblik  -> skoot-kaart.json
-node "$P/skoot-kaart.mjs" episode.mp4
+# 4. Watter soort episode? (solo / tweeskoot / b-roll)  -> skootlys.json
+python3 "$P/skootlys.py"
+echo '[{"t":0,"uitleg":"solo","ap":null,"kant":"middel"}]' > skoot-kaart.json   # stomp; karaoke.py vereis dit
 
-# 4. Kies short-kandidate                   -> shorts.json
+# 5. Kies shorts                            -> shorts.json (lees die volle transkripsie; die lys is 'n begin)
 node "$P/kies-shorts.mjs"
 
-# 5. Sny hulle                              -> shorts/*.mp4
+# 6. Onderskrif-teks: greep.mjs / probe.mjs per short  -> regstel.json
+python3 "$P/maak-regstellings.py"           # -> regstellings.json
+node "$P/transkribeer.mjs"                  # herbou uit die kas, nou geregstel
+
+# 7. Snitpunte en reël-tye: onset.mjs per short; stil.py + rms.py + naat.mjs per rand  -> tye.json
+python3 "$P/tye-toepas.py"                  # ná ELKE transkribeer-herbou
+
+# 8. Kamera: sprekers.json (onderhoud; bevestig met mondstrook.py), dan
+node "$P/skote.mjs" episode.mp4 && python3 "$P/watermerk.py"
+
+# 9. Sny hulle                              -> shorts/*.mp4
 cp "$P/woordtye.py" .          # karaoke.py voer dit langs hom in
 python3 "$P/karaoke.py" episode.mp4          # almal
 python3 "$P/karaoke.py" episode.mp4 2 4      # of net dié indekse
+
+# 10. Kontroleer en lewer af
+node "$P/rande.mjs" shorts/*.mp4 && python3 "$P/kontakblad.py"
+python3 "$P/titels.py" "<datum> (<waaroor>)" "<youtube-url>"   # -> titels.txt
 ```
+
+## Die peil-helpers
+
+Gemini se tye en etikette is 'n eerste skatting. Hierdie helpers meet na. Die
+Gemini-helpers deel `gemini.mjs` (konteks uit `episode.env`, 'n tydgrens en 'n
+herhaal-lus-plafon op elke oproep); almal lees `bron.m4a` in die werkgids.
+
+| helper | vraag wat dit beantwoord |
+|---|---|
+| `greep.mjs <a> <duur>` | Wat word hier WERKLIK gesê, en wanneer? Vars 25-30s-transkripsie; die skeidsregter vir eiename. |
+| `probe.mjs '[[a,b],…]'` | Herluister die konsep reël vir reël. Teks betroubaar, reëlnommer en spreker nie altyd nie. |
+| `onset.mjs <van> <tot>` | Wanneer begin en eindig elke reël? Twee verskuifde roosters -> `onset-<van>.json`. |
+| `woorde.mjs <a> <duur> "<woorde>"` | Woord-tye — 'n eerste skatting vir 'n snit, 0,35-2s af. |
+| `stil.py t…` | Watter stiltes lê naby t? Maak `stiltes.txt` self. |
+| `rms.py a b` | Luidheid per 50ms: waar kan 'n snit fisies val? |
+| `naat.mjs t…` | Lek 'n woord oor die snit? Transkribeer [t-3,t) en [t,t+3) apart. |
+| `mondstrook.py` | Wie praat? Gesig-uitsnitte van albei sprekers oor tyd. |
+| `skootlys.py` | Watter uitlegte het die episode, en waar sit die gesigte? |
+| `watermerk.py` | Hou die bron se watermerk heel of heeltemal uit die snit. |
+| `rande.mjs` | Is 'n klaar short se eerste en laaste woord heel? |
+| `kontakblad.py` | Hoe lyk elke short? 5 rame per short. |
+| `titels.py` | `titels.txt` uit `shorts.json`, met die hashtag- en naamreëls afgedwing. |
+
+**'n Snitpunt is reg as twee bronne saamstem**: 'n `rms.py`-dip waar `naat.mjs`
+niks van die volgende woord in die ná-greep hoor nie. Gemini laat woorde aan
+albei rande van 'n greep val, so 'n "skoon" naat op sy eie bewys niks.
+
+Die episode se handwerk is data in die werkgids, nie kode nie: `regstel.json`
+(teks, formaat in `maak-regstellings.py`) en `tye.json` (snitpunte en ingevoegde
+reëls, formaat in `tye-toepas.py`). Albei is aan die ONGEREGTE indekse gekoppel.
 
 ## Wat elke stuk doen, en hoekom dit so is
 

@@ -25,7 +25,20 @@ if (!SLEUTEL) throw new Error("GEMINI_API_KEY ontbreek");
 
 mkdirSync("stukke", { recursive: true });
 
-const PROMPT = (lengte) => `Dit is 'n brokkie uit 'n Afrikaanse sakenuus-program (Buitelyn). Die hoofaanbieder is 'n man (AP). Daar kan gaste of ingevoegde klankgrepe wees.
+/* Die konteks stuur wat Gemini HOOR. 'n Sakenuus-episode se moeilike woorde is
+   maatskappyname; Ei-Aai s'n is Engelse vakterme wat mid-Afrikaans val
+   ("compute", "LLM", "GPU", "token"). Een prompt vir albei laat die een show
+   sy woordeskat op die ander afdwing — en die onderskrifte word INGEBRAND, so
+   'n mis-gehoorde term is 'n sigbare fout. */
+const SHOW_NAAM = process.env.SHOW || "buitelyn";
+const KONTEKS = process.env.SHOW_KONTEKS || (SHOW_NAAM === "buitelyn"
+  ? "'n Afrikaanse sakenuus-program (Buitelyn). Die hoofaanbieder is 'n man (AP)."
+  : `'n Afrikaanse podsending oor AI (${SHOW_NAAM}). Die hoofaanbieder is 'n man.`);
+const BEHOU = process.env.SHOW_BEHOU || (SHOW_NAAM === "buitelyn"
+  ? `Behou name, maatskappye en syfers presies (bv. "Naspers", "EMN", "18,42").`
+  : `Behou name, syfers en Engelse vakterme presies soos gese (bv. "compute", "LLM", "GPU", "token", "transformer", "OpenAI") — moenie hulle vertaal of verafrikaans nie.`);
+
+const PROMPT = (lengte) => `Dit is 'n brokkie uit ${KONTEKS} Daar kan gaste of ingevoegde klankgrepe wees.
 
 Transkribeer hierdie brokkie verbatim in Afrikaans.
 
@@ -35,7 +48,7 @@ Lewer SUIWER JSON — 'n lys segmente, elk:
 KRITIEK
 - "begin" en "einde" is SEKONDES VANAF DIE BEGIN VAN HIERDIE BROKKIE (0 tot ${lengte}). NIE minute nie. NIE vanaf die begin van die program nie.
 - Breek by natuurlike sinsgrense, elke segment 2–8 sekondes.
-- Suiwer Afrikaans. Behou name, maatskappye en syfers presies (bv. "Naspers", "EMN", "18,42").
+- Suiwer Afrikaans. ${BEHOU}
 - Net die JSON-lys, geen markdown.`;
 
 async function stuk(i, begin) {
@@ -217,7 +230,14 @@ if (geskuif) console.error(`  ${geskuif} onderskrifte 'n raam vorentoe geskuif o
    toe — "eMedia" word "Idia", en die e-posadresse het by die eerste poging
    heeltemal verkeerd teruggekom. Hier eerder as met die hand, sodat dit elke
    herbou oorleef. */
-const REGSTELLINGS = [
+/* Watter show loop ons? Die regstellings hieronder is Buitelyn s'n — 'n
+   sakeprogram met sy eie eiename. Ei-Aai deel die pyplyn maar nie die name nie,
+   en 'n reël soos Stadia->Stadio sou daar 'n GEWONE woord breek. Elke show kry
+   dus sy eie stel; 'n episode kan boonop 'n regstellings.json in die werkgids
+   neersit ([patroon, vlae, vervanging]-drietalle). */
+const SHOW = process.env.SHOW || "buitelyn";
+
+const BUITELYN_REGSTELLINGS = [
   /* ALBEI name is reg, en dit is nie 'n teenstrydigheid nie: Seepunt is die
      houermaatskappy, E Media die bedryfsmaatskappy. Moenie die een na die ander
      toe regmaak nie.
@@ -232,7 +252,40 @@ const REGSTELLINGS = [
   // Anker dus op die naam plus enige adres-agtige res, nie op een spelling nie.
   [/\bSuzanne\s+by\s+\S+|\bsuzanne@\S+/gi, "suzanne@seepunt.com"],
   [/\bap@\S+|\bapie@\S+|\bappie@\S+/gi, "ap@seepunt.com"],
+
+  /* 28 Augustus-episode. Die onderskrifte word INGEBRAND, so 'n mis-gehoorde
+     eienaam is 'n sigbare fout, nie 'n randgeval nie.
+
+     Die getypoel-ketting hang saam: AP sê by 6:49 "die ysige Camps Bay", en
+     dieselfde swem kom by 25:29 en 26:32 terug as "Kampsbaai getuimel" en
+     "eise vir gety poel". Dis een storie, drie keer anders gehoor. Die volgorde
+     hier tel: "gety poel" moet eers een woord word voordat "eise vir" na
+     "ysige" toe gaan. */
+  [/\bKampsbaai\s+getuimel\b/gi, "Camps Bay getypoel"],
+  [/\bgety\s+poel\b/gi, "getypoel"],
+  [/\beise\s+vir\s+getypoel\b/gi, "ysige getypoel"],
+  [/\bKampsbaai\b/gi, "Camps Bay"],
+  // Die maatskappy is Stadio; Gemini hoor die Latynse meervoud.
+  [/\bStadia\b/g, "Stadio"],
+  // Die Amerikaanse tesourie-sekretaris is Scott Bessent.
+  [/\bScott\s+Besson\b/gi, "Scott Bessent"],
 ];
+
+/* SKRYF HULLE HOOFLETTER-ONGEVOELIG ("gi"). Die regstellings loop VOOR die
+   hoofletter-pas, so 'n segment se eerste woord is hier nog klein: die teks is
+   op hierdie oomblik "hier op AI.", nie "Hier op AI." nie. 'n Patroon met "g"
+   alleen mis dit stilweg — die telling lyk reg, die fout oorleef, en dit kom
+   eers in 'n ingebrande onderskrif uit. (Ei-Aai, 21 Sep 2026.) */
+const EPISODE_REGSTELLINGS = existsSync("regstellings.json")
+  ? JSON.parse(readFileSync("regstellings.json", "utf8"))
+      .map(([pat, vlae, verv]) => [new RegExp(pat, vlae), verv])
+  : [];
+
+const REGSTELLINGS = [
+  ...(SHOW === "buitelyn" ? BUITELYN_REGSTELLINGS : []),
+  ...EPISODE_REGSTELLINGS,
+];
+if (SHOW !== "buitelyn") console.error(`  show=${SHOW}: Buitelyn se eiename word oorgeslaan`);
 let getel = 0;
 for (const s of saam) {
   for (const [patroon, reg] of REGSTELLINGS) {
@@ -253,7 +306,7 @@ for (const s of saam) {
    kyker moet weet oor watter maatskappy dit gaan. Dit is 'n doelbewuste
    onderskrif-keuse, nie 'n transkripsiefout nie.
    NET segment 0 — "<woord> verhandel" is elders in 'n sakeprogram geldig. */
-if (saam.length) {
+if (SHOW === "buitelyn" && saam.length) {
   const eerste = saam[0].teks.trim();
   const reg = /^\S+(?=\s+verhandel\b)/i.test(eerste)
     ? eerste.replace(/^\S+(?=\s+verhandel\b)/i, "E Media")
