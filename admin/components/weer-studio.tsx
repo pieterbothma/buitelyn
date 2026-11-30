@@ -200,7 +200,7 @@ export function WeerStudio({ vorige, aanvanklik }: { vorige: VorigeVideo[]; aanv
             Weer{bron === "met" ? " · MET Norway" : bron === "skermskoot" ? " · skermskoot" : ""}
           </span>
           <button type="button" className={knop} disabled={lees} onClick={haalMet}>
-            {lees ? "Besig…" : "Haal Seepunt se weer"}
+            {lees ? "Besig…" : "Kry Seepunt se weer"}
           </button>
           <button type="button" className={knop} disabled={lees} onClick={() => skermRef.current?.click()}>
             {bron === "skermskoot" ? "Vervang weer-skermskoot" : "Laai weer-skermskoot op"}

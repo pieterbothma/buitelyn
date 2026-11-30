@@ -4,7 +4,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { IKONE, MAKS_TOESTAND, vandagSast, type WeerData } from "@/lib/weer";
 import { haalSeepuntWeer } from "@/lib/weer-met";
 
-/** "Haal weer" — Seepunt van MET Norway (30 min gekas). */
+/** "Kry Seepunt se weer" — Seepunt van MET Norway (30 min gekas). */
 export async function haalWeer(): Promise<{ data: WeerData } | { fout: string }> {
   const sb = await supabaseServer();
   const {
