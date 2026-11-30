@@ -2,6 +2,18 @@
 
 import { supabaseServer } from "@/lib/supabase/server";
 import { IKONE, MAKS_TOESTAND, vandagSast, type WeerData } from "@/lib/weer";
+import { haalSeepuntWeer } from "@/lib/weer-met";
+
+/** "Haal weer" — Seepunt van MET Norway (30 min gekas). */
+export async function haalWeer(): Promise<{ data: WeerData } | { fout: string }> {
+  const sb = await supabaseServer();
+  const {
+    data: { user },
+  } = await sb.auth.getUser();
+  if (!user) return { fout: "verbode" };
+  const data = await haalSeepuntWeer();
+  return data ? { data } : { fout: "MET Norway antwoord nie nou nie. Probeer weer of laai 'n skermskoot op." };
+}
 
 /* Lees 'n weer-skermskoot (AccuWeather, Google, die foon se weer-app …) met
    Gemini en gee die velde terug wat die weer-video wys. AP sien en redigeer

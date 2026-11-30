@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { leesWeer } from "@/app/actions-weer";
+import { haalWeer, leesWeer } from "@/app/actions-weer";
+import { MET_KREDIET } from "@/lib/weer-met";
 import {
   IKONE,
   MAKS_TOESTAND,
@@ -48,9 +49,12 @@ const knop = "border-2 border-ink px-3 py-1.5 text-sm font-semibold hover:bg-pap
 const keuse = (aan: boolean) =>
   `border-2 border-ink px-3 py-1.5 text-sm font-semibold ${aan ? "bg-ink text-offwhite" : "hover:bg-paper"}`;
 
-export function WeerStudio({ vorige }: { vorige: VorigeVideo[] }) {
-  const [weer, setWeer] = useState<WeerData>(LEEG);
-  const [gelees, setGelees] = useState(false);
+export function WeerStudio({ vorige, aanvanklik }: { vorige: VorigeVideo[]; aanvanklik: WeerData | null }) {
+  const [weer, setWeer] = useState<WeerData>(aanvanklik ?? LEEG);
+  /* Waar die syfers vandaan kom: MET Norway (outomaties) of AP se skermskoot.
+     Net MET vra 'n krediet in die byskrif. */
+  const [bron, setBron] = useState<"met" | "skermskoot" | null>(aanvanklik ? "met" : null);
+  const [gekopieer, setGekopieer] = useState(false);
   const [taal, setTaal] = useState<Taal>("en");
   const [ink, setInk] = useState<Ink>("swart");
   const [musiek, setMusiek] = useState<Musiek>(MUSIEK[0].leer);
@@ -92,10 +96,20 @@ export function WeerStudio({ vorige }: { vorige: VorigeVideo[] }) {
         const r = await leesWeer(vorm);
         if ("fout" in r) return setFout(r.fout);
         setWeer(r.data);
-        setGelees(true);
+        setBron("skermskoot");
       } catch (e) {
         setFout(e instanceof Error ? e.message : String(e));
       }
+    });
+  }
+
+  function haalMet() {
+    setFout(null);
+    beginLees(async () => {
+      const r = await haalWeer();
+      if ("fout" in r) return setFout(r.fout);
+      setWeer(r.data);
+      setBron("met");
     });
   }
 
@@ -182,9 +196,14 @@ export function WeerStudio({ vorige }: { vorige: VorigeVideo[] }) {
       {/* 1 — Weer */}
       <section>
         <div className="flex flex-wrap items-center gap-3">
-          <span className={etiket}>Weer</span>
+          <span className={etiket}>
+            Weer{bron === "met" ? " · MET Norway" : bron === "skermskoot" ? " · skermskoot" : ""}
+          </span>
+          <button type="button" className={knop} disabled={lees} onClick={haalMet}>
+            {lees ? "Besig…" : "Haal Seepunt se weer"}
+          </button>
           <button type="button" className={knop} disabled={lees} onClick={() => skermRef.current?.click()}>
-            {lees ? "Lees…" : gelees ? "Nuwe skermskoot" : "Laai skermskoot op"}
+            {bron === "skermskoot" ? "Vervang weer-skermskoot" : "Laai weer-skermskoot op"}
           </button>
           <input
             ref={skermRef}
@@ -358,12 +377,26 @@ export function WeerStudio({ vorige }: { vorige: VorigeVideo[] }) {
         {video ? (
           <div className="mt-6 flex flex-wrap items-start gap-4">
             <video src={video} controls playsInline className="w-64 border-2 border-ink" />
-            <a
-              href={`${video}?download=promenader-weer-${weer.datum}.mp4`}
-              className={knop}
-            >
-              Laai af
-            </a>
+            <div className="flex flex-col items-start gap-3">
+              <a href={`${video}?download=promenader-weer-${weer.datum}.mp4`} className={knop}>
+                Laai af
+              </a>
+              {bron === "met" ? (
+                <div className="flex items-center gap-2">
+                  <span className={etiket}>Byskrif</span>
+                  <span className="text-sm">{MET_KREDIET}</span>
+                  <button
+                    type="button"
+                    className="border border-ink px-2 text-xs font-semibold hover:bg-paper"
+                    onClick={() => {
+                      navigator.clipboard.writeText(MET_KREDIET).then(() => setGekopieer(true), () => {});
+                    }}
+                  >
+                    {gekopieer ? "Gekopieer" : "Kopieer"}
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </section>
