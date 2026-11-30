@@ -10,6 +10,13 @@ const nextConfig: NextConfig = {
      nie. Drie roetes voer sharp in: /api/fotos/skep, /api/fotos/oplaai en
      /api/beeld/agtergrond. */
   serverExternalPackages: ["sharp"],
+
+  /* Die weer-video lees sy assets met readdir — dit kan Next se lêer-naspeuring
+     nie sien nie, so ons sit die gids uitdruklik by die twee roetes se bundel. */
+  outputFileTracingIncludes: {
+    "/api/promenader/weer": ["./assets/weer/**/*"],
+    "/api/promenader/weer/musiek": ["./assets/weer/*.mp3"],
+  },
 };
 
 export default nextConfig;
