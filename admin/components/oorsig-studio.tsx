@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { skepOorsig, stoorOorsig, kryOorsigVirDag, type StudioOorsig } from "@/app/actions-oorsig";
 import { verwerkTeksVirAudio } from "@/app/actions-audio";
 import { useOutostoor, WeergawePaneel } from "@/components/outostoor";
+import { StemKieser, useStem } from "@/components/stem-kieser";
 
 const datumFmt = new Intl.DateTimeFormat("af-ZA", {
   timeZone: "Africa/Johannesburg",
@@ -19,6 +20,7 @@ export function OorsigStudio({ argief, vandag }: { argief: StudioOorsig[]; vanda
   const [boodskap, setBoodskap] = useState("");
   const [audioTeks, setAudioTeks] = useState(argief.find((a) => a.datum === vandag)?.oudio_teks ?? "");
   const [mp3, setMp3] = useState<string | null>(null);
+  const [stem, setStem] = useStem();
   const outoStatus = useOutostoor("oorsig", datum, teks, setTeks);
   /* Die oudio-skrip kry sy eie outostoor. Dit is 'n aparte dokument met sy
      eie handgestelde etikette, en dit was tot nou die enigste veld in die
@@ -93,7 +95,7 @@ export function OorsigStudio({ argief, vandag }: { argief: StudioOorsig[]; vanda
       const res = await fetch("/api/audio/generate", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ titel: `Oorsig ${datum}`, teks: audioTeks || teks, bron_url: "" }),
+        body: JSON.stringify({ titel: `Oorsig ${datum}`, teks: audioTeks || teks, bron_url: "", stem }),
       });
       const d = await res.json();
       if (res.ok) setMp3(d.mp3);
@@ -165,6 +167,7 @@ export function OorsigStudio({ argief, vandag }: { argief: StudioOorsig[]; vanda
               >
                 {besig === "verwerk" ? "Verwerk…" : "1. Verwerk teks vir audio"}
               </button>
+              <StemKieser stem={stem} opKies={setStem} className="py-1.5" />
               <button
                 onClick={maakAudio}
                 disabled={besig !== "" || (!audioTeks && !teks)}

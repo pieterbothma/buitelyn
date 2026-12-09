@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { supabaseService } from "@/lib/supabase/service";
-import { kiesStem } from "@/lib/stemme";
+import { kiesResep } from "@/lib/stemme";
+import { normaliseerMp3 } from "@/lib/luidheid";
 
 export const maxDuration = 300;
 
-/* Selfde Afrikaans-truuk as die markte-briefing: warm-up-frase anker die
-   taal, en ons sny dit met die timestamps presies uit. */
-const WARMUP = "Ek praat Afrikaans. ";
+/* Selfde Afrikaans-truuk as die markte-briefing: 'n warm-up-frase anker die
+   taal, en ons sny dit met die timestamps presies uit. Elke stem se frase,
+   model en snit-marge woon in lib/stemme.ts (kiesResep). */
 
 function snyMp3(mp3: Buffer, sekondes: number): Buffer {
   let pos = 0;
@@ -51,7 +52,8 @@ export async function POST(request: NextRequest) {
 
   /* Geen `stem` → Alida, presies soos voorheen. Die oorsig-studio, die
      oudio-blad en die crons stuur niks en werk dus onveranderd voort. */
-  const voiceId = kiesStem(stem);
+  const resep = kiesResep(stem);
+  const { voiceId } = resep;
   const sleutel = process.env.ELEVENLABS_API_KEY;
   if (!voiceId || !sleutel)
     return NextResponse.json(
@@ -82,9 +84,10 @@ export async function POST(request: NextRequest) {
         method: "POST",
         headers: { "xi-api-key": sleutel, "content-type": "application/json" },
         body: JSON.stringify({
-          text: WARMUP + stuk,
-          model_id: "eleven_v3",
-          voice_settings: { stability: 0.5 },
+          text: resep.warmup + stuk,
+          model_id: resep.model,
+          ...(resep.taal ? { language_code: resep.taal } : {}),
+          ...(resep.stability !== undefined ? { voice_settings: { stability: resep.stability } } : {}),
         }),
       }
     );
@@ -101,12 +104,15 @@ export async function POST(request: NextRequest) {
     if (al) {
       const vol = al.characters.join("");
       const begin = vol.indexOf(stuk.slice(0, 12));
-      const sny = begin > 0 ? al.character_start_times_seconds[begin] : al.character_start_times_seconds[WARMUP.length] ?? 0;
-      if (sny > 0.2) deel = snyMp3(deel, Math.max(0, sny - 0.08));
+      const sny = begin > 0 ? al.character_start_times_seconds[begin] : al.character_start_times_seconds[resep.warmup.length] ?? 0;
+      if (sny > 0.2) deel = snyMp3(deel, Math.max(0, sny - resep.marge));
     }
     dele.push(deel);
   }
-  const mp3: Buffer = Buffer.concat(dele);
+  /* Normaliseer die HELE opname ná die lasse, nie elke stuk apart nie —
+     anders spring die vlak by elke paragraafgrens. */
+  const saam: Buffer = Buffer.concat(dele);
+  const mp3: Buffer = resep.lufs !== undefined ? await normaliseerMp3(saam, { lufs: resep.lufs }) : saam;
 
   const svc = supabaseService();
   const pad = `${Date.now()}-${titel.toLowerCase().replace(/[^\w]+/g, "-").slice(0, 60)}.mp3`;

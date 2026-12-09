@@ -12,12 +12,14 @@ import { useOutostoor, WeergawePaneel } from "@/components/outostoor";
 import { GifKieser } from "@/components/gif-kieser";
 import type { Gif } from "@/lib/klipy";
 import { haalJson } from "@/lib/haal";
+import { StemKieser, useStem } from "@/components/stem-kieser";
 
 function AudioModal({ bronTeks, toe }: { bronTeks: string; toe: () => void }) {
   const [teks, setTeks] = useState<string | null>(null);
   const [mp3, setMp3] = useState<string | null>(null);
   const [besig, setBesig] = useState<"verwerk" | "genereer" | null>("verwerk");
   const [fout, setFout] = useState<string | null>(null);
+  const [stem, setStem] = useStem();
 
   useEffect(() => {
     (async () => {
@@ -37,7 +39,7 @@ function AudioModal({ bronTeks, toe }: { bronTeks: string; toe: () => void }) {
       const u = await haalJson<{ mp3?: string }>("/api/audio/generate", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ titel: `Konsep-audio ${new Date().toLocaleDateString("af-ZA")}`, teks }),
+        body: JSON.stringify({ titel: `Konsep-audio ${new Date().toLocaleDateString("af-ZA")}`, teks, stem }),
       });
       if (u.ok) setMp3(u.data.mp3 ?? null);
       else setFout(u.fout);
@@ -73,6 +75,7 @@ function AudioModal({ bronTeks, toe }: { bronTeks: string; toe: () => void }) {
               className="mt-3 min-h-0 w-full flex-1 border-2 border-ink bg-paper p-3 text-sm leading-relaxed outline-none focus:border-red"
             />
             <div className="mt-3 flex flex-wrap items-center gap-3">
+              <StemKieser stem={stem} opKies={setStem} />
               <button
                 onClick={genereer}
                 disabled={besig !== null || !teks.trim()}

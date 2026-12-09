@@ -9,7 +9,13 @@ const nextConfig: NextConfig = {
      die regte hantering vir 'n native module is, nie omdat dit 'n fout regmaak
      nie. Drie roetes voer sharp in: /api/fotos/skep, /api/fotos/oplaai en
      /api/beeld/agtergrond. */
-  serverExternalPackages: ["sharp"],
+  serverExternalPackages: ["sharp", "ffmpeg-static"],
+
+  /* ffmpeg-static is 'n binêre lêer wat die tracer nie self sien nie. Net die
+     TTS-roete het dit nodig (Appel se luidheid, lib/luidheid.ts). */
+  outputFileTracingIncludes: {
+    "/api/audio/generate": ["./node_modules/ffmpeg-static/ffmpeg"],
+  },
 };
 
 export default nextConfig;

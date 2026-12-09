@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { STEM_NAME } from "@/lib/stemme";
+import { StemKieser, useStem } from "@/components/stem-kieser";
 import { vertaalNaAfrikaans } from "@/app/actions-nibs";
 import { verwerkTeksVirAudio } from "@/app/actions-audio";
 import { haalJson } from "@/lib/haal";
@@ -13,7 +13,7 @@ import { haalJson } from "@/lib/haal";
 export function NibsStudio() {
   const [bron, setBron] = useState("");
   const [skrip, setSkrip] = useState("");
-  const [stem, setStem] = useState(STEM_NAME[0]);
+  const [stem, setStem] = useStem();
   const [besig, setBesig] = useState<"" | "vertaal" | "verwerk" | "oudio">("");
   const [boodskap, setBoodskap] = useState("");
   const [mp3, setMp3] = useState<string | null>(null);
@@ -107,17 +107,7 @@ export function NibsStudio() {
       />
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <select
-          value={stem}
-          onChange={(e) => setStem(e.target.value)}
-          className="border-2 border-ink bg-offwhite px-3 py-2 text-sm outline-none focus:border-red"
-        >
-          {STEM_NAME.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
+        <StemKieser stem={stem} opKies={setStem} />
         <button
           onClick={maakOudio}
           disabled={besig !== "" || !skrip.trim()}

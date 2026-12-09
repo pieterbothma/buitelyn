@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { kiesStem, STEM_NAME } from "./stemme";
+import { kiesResep, kiesStem, STEM_NAME } from "./stemme";
 
 describe("kiesStem", () => {
   beforeEach(() => {
@@ -25,7 +25,7 @@ describe("kiesStem", () => {
   });
 
   it("wys die kaart se name vir die kieser", () => {
-    expect(STEM_NAME).toEqual(["Alida", "Gerhard", "Sarie", "Seuna", "Britney", "Lanie", "Akker"]);
+    expect(STEM_NAME).toEqual(["Alida", "Gerhard", "Sarie", "Seuna", "Britney", "Lanie", "Akker", "Appel"]);
   });
 });
 
@@ -49,3 +49,36 @@ describe("Koedoe se huisstemme", () => {
   });
 });
 
+
+describe("Appel (AP se kloon)", () => {
+  beforeEach(() => {
+    process.env.ELEVENLABS_VOICE_ID = "alida-id-uit-env";
+  });
+
+  it("los op na die Jaaroorsig-kloon", () => {
+    expect(kiesStem("Appel")).toBe("jlCIzygpALnZuipbtrmo");
+  });
+
+  it("kry Piet se v4-resep: af, eie warm-up, 0,20s marge, geen stability, luidheid-teiken −14", () => {
+    expect(kiesResep("Appel")).toEqual({
+      voiceId: "jlCIzygpALnZuipbtrmo",
+      model: "eleven_v4",
+      taal: "af",
+      warmup: "Ag, ek gesels sommer net lekker met jou. ",
+      marge: 0.2,
+      lufs: -14,
+    });
+  });
+
+  it("die ander stemme bly op die ou v3-resep", () => {
+    expect(kiesResep("Gerhard")).toEqual({
+      voiceId: "dSByRdUbTGloB7TFA1qD",
+      model: "eleven_v3",
+      warmup: "Ek praat Afrikaans. ",
+      marge: 0.08,
+      stability: 0.5,
+    });
+    expect(kiesResep().voiceId).toBe("alida-id-uit-env");
+    expect(kiesResep().model).toBe("eleven_v3");
+  });
+});

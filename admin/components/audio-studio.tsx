@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { verwerkTeksVirAudio } from "@/app/actions-audio";
+import { StemKieser, useStem } from "@/components/stem-kieser";
 
 type Pos = { title: string; url: string; teks: string };
 
@@ -35,6 +36,7 @@ export function AudioStudio({ posts }: { posts: Pos[] }) {
   const [status, setStatus] = useState<"idle" | "besig" | "klaar" | "fout">("idle");
   const [mp3, setMp3] = useState<string | null>(null);
   const [fout, setFout] = useState("");
+  const [stem, setStem] = useStem();
 
   async function genereer() {
     if (!gekies) return;
@@ -42,7 +44,7 @@ export function AudioStudio({ posts }: { posts: Pos[] }) {
     const res = await fetch("/api/audio/generate", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ titel: gekies.title, teks, bron_url: gekies.url }),
+      body: JSON.stringify({ titel: gekies.title, teks, bron_url: gekies.url, stem }),
     });
     const data = await res.json();
     if (res.ok) {
@@ -120,6 +122,7 @@ export function AudioStudio({ posts }: { posts: Pos[] }) {
               >
                 {verwerkBesig ? "Verwerk…" : "Verwerk teks vir Audio"}
               </button>
+              <StemKieser stem={stem} opKies={setStem} />
               <button
                 onClick={genereer}
                 disabled={status === "besig" || verwerkBesig}
