@@ -77,14 +77,24 @@ export function Shell({
                       </li>
                     ))}
                     {ws.slug === "promenader" ? (
-                      <li>
-                        <Link
-                          href={`/w/${ws.slug}/stories`}
-                          className="block py-1 text-[13px] text-ink/70 hover:text-ink hover:underline"
-                        >
-                          Stories
-                        </Link>
-                      </li>
+                      <>
+                        <li>
+                          <Link
+                            href={`/w/${ws.slug}/stories`}
+                            className="block py-1 text-[13px] text-ink/70 hover:text-ink hover:underline"
+                          >
+                            Stories
+                          </Link>
+                        </li>
+                        <li>
+                          <Link
+                            href={`/w/${ws.slug}/weer`}
+                            className="block py-1 text-[13px] text-ink/70 hover:text-ink hover:underline"
+                          >
+                            Weer-video
+                          </Link>
+                        </li>
+                      </>
                     ) : null}
                     {ws.slug === "buitelyn" ? (
                       <>

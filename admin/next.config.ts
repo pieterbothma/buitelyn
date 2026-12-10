@@ -11,10 +11,14 @@ const nextConfig: NextConfig = {
      /api/beeld/agtergrond. */
   serverExternalPackages: ["sharp", "ffmpeg-static"],
 
-  /* ffmpeg-static is 'n binêre lêer wat die tracer nie self sien nie. Net die
-     TTS-roete het dit nodig (Appel se luidheid, lib/luidheid.ts). */
+  /* Lêers wat Next se naspeuring nie self sien nie:
+     - ffmpeg-static is 'n binêre lêer; net die TTS-roete het dit nodig
+       (Appel se luidheid, lib/luidheid.ts).
+     - Die weer-video lees sy assets met readdir. */
   outputFileTracingIncludes: {
     "/api/audio/generate": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/promenader/weer": ["./assets/weer/**/*"],
+    "/api/promenader/weer/musiek": ["./assets/weer/*.mp3"],
   },
 };
 
