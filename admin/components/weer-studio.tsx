@@ -176,7 +176,12 @@ export function WeerStudio({ vorige, aanvanklik }: { vorige: VorigeVideo[]; aanv
     setRender({ begin: Date.now() });
     try {
       const res = await fetch("/api/promenader/weer", { method: "POST", body: vorm });
-      const d = await res.json().catch(() => ({ fout: `bediener-fout ${res.status}` }));
+      const d = await res.json().catch(() => ({
+        fout:
+          res.status === 504
+            ? "Die video het te lank gevat. Probeer asseblief weer."
+            : `bediener-fout ${res.status}`,
+      }));
       if (!res.ok || !d.url) setFout(d.fout ?? `fout ${res.status}`);
       else setVideo(d.url);
     } catch (e) {
