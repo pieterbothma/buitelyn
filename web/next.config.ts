@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  /* ffmpeg-static is a binary that Next's tracing does not pick up by itself;
+     only the markets audio cron needs it (Appel's loudness, lib/luidheid.ts). */
+  serverExternalPackages: ["ffmpeg-static"],
+  outputFileTracingIncludes: {
+    "/api/cron/markte-oudio": ["./node_modules/ffmpeg-static/ffmpeg"],
+  },
   experimental: {
     /* Klient-kas vir dinamiese blaaie: oortjie-spring op /markte hergebruik
        'n onlangse render (30s) i.p.v. 'n volle bediener-rondrit elke klik. */

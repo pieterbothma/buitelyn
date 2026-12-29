@@ -1,12 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { cronGeweier } from "@/lib/cron-hek";
+import { normaliseerMp3 } from "@/lib/luidheid";
 
 export const maxDuration = 120;
 
-/* Die stem sukkel soms met Afrikaans as dit koud begin; 'n warm-up-frase
-   anker die taal, en ons sny dit voor publikasie uit (Piet se truuk). */
-const WARMUP = "Ek praat Afrikaans. ";
+/* AP's voice "Appel" with Piet's chosen recipe (blind test, 27 Nov 2026; the
+   same one AP HQ uses in admin/lib/stemme.ts): eleven_v4 + language_code af,
+   no voice_settings, a warm-up sentence that anchors the language and tone and
+   is cut 0.20s before the first real letter (v4 aligns the first word a little
+   late), then loudnorm, because raw v4 Appel is ~9 LU quieter than v3. */
+const APPEL_ID = "jlCIzygpALnZuipbtrmo";
+const WARMUP = "Ag, ek gesels sommer net lekker met jou. ";
+const SNY_MARGE = 0.2;
+const LUFS = -14;
 
 /* Uitspraak-reëls: spel woorde soos die stem hulle rég moet sê — geld net
    vir die TTS-teks, nooit vir enigiets geskrewe nie. Brei gerus uit. */
@@ -99,8 +106,8 @@ export async function GET(request: NextRequest) {
         ? "sê iets soos 'ons praat weer ná sluitingstyd' — NIE 'tot môre' nie, die dagopsomming kom nog vanaand"
         : "'tot môre' is hier gepas — dit is die laaste uitgawe van die dag";
 
-  /* Gemini herskryf die geskrewe oorsig as 'n gesproke skrip: syfers in
-     mensetaal (nie "+1,08%" nie) en ElevenLabs v3-oudio-etikette vir toon. */
+  /* Gemini rewrites the written overview as a spoken script: figures in plain
+     speech (not "+1,08%"). No audio tags: v4 does not take v3's [energetic] tags. */
   const geminiRes = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
     {
@@ -111,13 +118,13 @@ export async function GET(request: NextRequest) {
           {
             parts: [
               {
-                text: `Herskryf hierdie geskrewe markoorsig as 'n GESPROKE oggendbriefing-skrip vir 'n Afrikaanse radiostem (Buitelyn se stem: helder, warm, bietjie speels).
+                text: `Herskryf hierdie geskrewe markoorsig as 'n GESPROKE oggendbriefing-skrip vir 'n Afrikaanse radiostem (Buitelyn se stem: helder, warm, bietjie speels, soos iemand wat lekker gesels).
 
 Reëls:
-- Begin met [energetic] ${groet} en 'n verwysing na ${datumWoorde}; ${invalshoek}.
+- Begin met ${groet} en 'n verwysing na ${datumWoorde}; ${invalshoek}.
 - Syfers in mensetaal: nooit "+1,08%" nie — sê "net oor een persent sterker"; rond bedrae af ("sowat sestien rand sewentig teen die dollar"). Geen simbole, hakies of afkortings wat vreemd klink as dit gelees word nie.
-- Strooi 4-6 oudio-etikette uit hierdie palet op natuurlike plekke in: [energetic] [announcing] [thoughtful] [serious] [optimistic] [amused]. Op 'n af-dag mag een [sighs]. Etikette staan op hul eie voor die sin wat die toon kry.
-- Sluit af met [optimistic] en verwys luisteraars na buitelyn punt com slash markte; ${slotGroet}.
+- Laat die toon uit die woorde self kom: kort sinne, natuurlike oorgange, 'n bietjie entoesiasme op 'n goeie dag en rustiger op 'n af-dag. GEEN vierkantige hakies, etikette of regie-aanwysings nie — alles wat jy skryf, word hardop gelees.
+- Sluit af deur te verwys luisteraars na buitelyn punt com slash markte; ${slotGroet}.
 - Skryf suiwer hedendaagse Afrikaans — NOOIT Nederlandse, Vlaamse of Duitse woorde nie (bv. 'achtbaan' is Nederlands). As jy twyfel of 'n woord regte Afrikaans is, gebruik eerder die Engelse leenwoord (bv. 'rollercoaster') of 'n gewone Afrikaanse alternatief.
 - Lengte: 120-160 woorde. Geen opskrifte, geen plekhouers. Antwoord NET met die skrip.
 
@@ -134,17 +141,18 @@ ${oorsig.teks}`,
   const geminiData = await geminiRes.json();
   const rouSkrip: string | undefined = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   if (!rouSkrip) return NextResponse.json({ fout: "Gemini het geen skrip geskryf nie" }, { status: 502 });
-  const skrip = virStem(rouSkrip);
+  // Strip any leftover [tags]: v4 would read them out loud.
+  const skrip = virStem(rouSkrip.replace(/\[[^\]]{1,30}\]\s*/g, "")).trim();
 
   const tts = await fetch(
-    `https://api.elevenlabs.io/v1/text-to-speech/${process.env.ELEVENLABS_VOICE_ID}/with-timestamps?output_format=mp3_44100_128`,
+    `https://api.elevenlabs.io/v1/text-to-speech/${APPEL_ID}/with-timestamps?output_format=mp3_44100_128`,
     {
       method: "POST",
       headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY!, "content-type": "application/json" },
       body: JSON.stringify({
         text: WARMUP + skrip,
-        model_id: "eleven_v3", // v3 verstaan die [energetic]-etikette
-        voice_settings: { stability: 0.5 },
+        model_id: "eleven_v4",
+        language_code: "af",
       }),
     }
   );
@@ -164,8 +172,9 @@ ${oorsig.teks}`,
     const teks = al.characters.join("");
     const begin = teks.indexOf(skrip.slice(0, 12));
     const snypunt = begin > 0 ? al.character_start_times_seconds[begin] : al.character_start_times_seconds[WARMUP.length] ?? 0;
-    if (snypunt > 0.2) mp3 = snyMp3(volMp3, Math.max(0, snypunt - 0.08));
+    if (snypunt > SNY_MARGE) mp3 = snyMp3(volMp3, Math.max(0, snypunt - SNY_MARGE));
   }
+  mp3 = await normaliseerMp3(mp3, { lufs: LUFS });
 
   const pad = `${datum}-${uitgawe}.mp3`;
   const { error: stoorFout } = await sb.storage
