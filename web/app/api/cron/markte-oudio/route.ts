@@ -9,9 +9,12 @@ export const maxDuration = 120;
    same one AP HQ uses in admin/lib/stemme.ts): eleven_v4 + language_code af,
    no voice_settings, a warm-up sentence that anchors the language and tone and
    is cut 0.20s before the first real letter (v4 aligns the first word a little
-   late), then loudnorm, because raw v4 Appel is ~9 LU quieter than v3. */
+   late), then loudnorm, because raw v4 Appel is ~9 LU quieter than v3.
+   The warm-up sets a radio news-reader tone (Piet, 29 Dec 2026: "news bulletin
+   vibe"), after Koedoe Klanke's approved nuus/markte warm-ups. */
 const APPEL_ID = "jlCIzygpALnZuipbtrmo";
-const WARMUP = "Ag, ek gesels sommer net lekker met jou. ";
+const WARMUP =
+  "Ek praat Afrikaans. Hierdie is die markteberig, en ek lees dit kalm, saaklik en duidelik, soos 'n nuusleser op die radio. Kom ons begin. ";
 const SNY_MARGE = 0.2;
 const LUFS = -14;
 
@@ -19,6 +22,9 @@ const LUFS = -14;
    vir die TTS-teks, nooit vir enigiets geskrewe nie. Brei gerus uit. */
 const UITSPRAAK: [RegExp, string][] = [
   [/\bru[- ]?olie\b/gi, "rie-olie"],
+  // Piet: "kêpietek", not "kapietek". Inline IPA (v4 reads it for Afrikaans);
+  // picked by ear from 10 takes on 29 Dec 2026 over "Kêpietek" and /ˈkɛpitɛk/.
+  [/\bCapitec\b/gi, "/ˈkɛpitek/"],
 ];
 
 function virStem(teks: string): string {
@@ -101,13 +107,14 @@ export async function GET(request: NextRequest) {
         : "dit is die aanduitgawe ná JSE-sluiting — hoe die dag geëindig het";
   const slotGroet =
     uitgawe === "oggend"
-      ? "sê iets soos 'ons praat weer vanmiddag' — NIE 'tot môre' nie, daar kom nog uitgawes vandag"
+      ? "sê kort dat die volgende markteberig vanmiddag volg — NIE 'tot môre' nie, daar kom nog uitgawes vandag"
       : uitgawe === "middag"
-        ? "sê iets soos 'ons praat weer ná sluitingstyd' — NIE 'tot môre' nie, die dagopsomming kom nog vanaand"
-        : "'tot môre' is hier gepas — dit is die laaste uitgawe van die dag";
+        ? "sê kort dat die volgende markteberig ná sluitingstyd volg — NIE 'tot môre' nie, die dagopsomming kom nog vanaand"
+        : "sê kort dat die volgende markteberig môreoggend volg — dit is die laaste uitgawe van die dag";
 
-  /* Gemini rewrites the written overview as a spoken script: figures in plain
-     speech (not "+1,08%"). No audio tags: v4 does not take v3's [energetic] tags. */
+  /* Gemini rewrites the written overview as a spoken news-bulletin script:
+     figures in plain speech (not "+1,08%"). No audio tags: v4 does not take
+     v3's [energetic] tags. */
   const geminiRes = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
     {
@@ -118,13 +125,16 @@ export async function GET(request: NextRequest) {
           {
             parts: [
               {
-                text: `Herskryf hierdie geskrewe markoorsig as 'n GESPROKE oggendbriefing-skrip vir 'n Afrikaanse radiostem (Buitelyn se stem: helder, warm, bietjie speels, soos iemand wat lekker gesels).
+                text: `Herskryf hierdie geskrewe markoorsig as 'n GESPROKE nuusbulletin vir die radio, soos die markteberig ná die nuus: 'n nuusleser wat saaklik, helder en gesaghebbend lees. Geen grappies, geen speelsheid, geen geselstaal of uitroepe nie.
 
 Reëls:
-- Begin met ${groet} en 'n verwysing na ${datumWoorde}; ${invalshoek}.
+- Begin presies so: "${groet.replace("!", ".")} Hier is die Buitelyn-markteberig vir ${datumWoorde}." Gaan dan direk oor na die nuus; ${invalshoek}.
+- Nuusbulletin-volgorde: die belangrikste beweging eerste (JSE en Top 40), dan die rand, dan kommoditeite, dan noemenswaardige aandele, dan kripto as dit saak maak. Een feit per sin, kort sinne, in die verlede tyd soos 'n berig.
 - Syfers in mensetaal: nooit "+1,08%" nie — sê "net oor een persent sterker"; rond bedrae af ("sowat sestien rand sewentig teen die dollar"). Geen simbole, hakies of afkortings wat vreemd klink as dit gelees word nie.
-- Laat die toon uit die woorde self kom: kort sinne, natuurlike oorgange, 'n bietjie entoesiasme op 'n goeie dag en rustiger op 'n af-dag. GEEN vierkantige hakies, etikette of regie-aanwysings nie — alles wat jy skryf, word hardop gelees.
-- Sluit af deur te verwys luisteraars na buitelyn punt com slash markte; ${slotGroet}.
+- Skryf ELKE getal voluit in Afrikaanse woorde, ook die datum ("nege-en-twintig Desember") — nooit syfers, desimale of persentasietekens nie. 'n Beweging onder een persent is "effens" of "'n fraksie".
+- Noem die indeks "die Top Veertig". Die Top Veertig kry net 'n beweging (hoër, laer, persent), nooit 'n randprys nie — die prys in die oorsig is dié van 'n indeksfonds, nie die indeks nie.
+- Neutrale nuustaal: beskryf wat gebeur het sonder beeldspraak of oordrywing (nie "het bene gekry", "moes sweet" of "het water gemaak" nie). GEEN vierkantige hakies, etikette of regie-aanwysings nie — alles wat jy skryf, word hardop gelees.
+- Sluit af met: "Meer besonderhede by buitelyn punt com slash markte." en ${slotGroet}.
 - Skryf suiwer hedendaagse Afrikaans — NOOIT Nederlandse, Vlaamse of Duitse woorde nie (bv. 'achtbaan' is Nederlands). As jy twyfel of 'n woord regte Afrikaans is, gebruik eerder die Engelse leenwoord (bv. 'rollercoaster') of 'n gewone Afrikaanse alternatief.
 - Lengte: 120-160 woorde. Geen opskrifte, geen plekhouers. Antwoord NET met die skrip.
 
